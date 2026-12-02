@@ -1,0 +1,5 @@
+N = 50;
+M = 20;
+X = [10, 45, 5, 20, 9, 39, 36, 37, 30, 16, 7, 39, 2, 31, 34, 48, 0, 35, 21, 18];
+Y = [40, 36, 3, 24, 23, 40, 5, 47, 24, 43, 27, 9, 14, 15, 38, 40, 8, 39, 19, 19];
+nombres = ["Ciudad0", "Ciudad1", "Ciudad2", "Ciudad3", "Ciudad4", "Ciudad5", "Ciudad6", "Ciudad7", "Ciudad8", "Ciudad9", "Ciudad10", "Ciudad11", "Ciudad12", "Ciudad13", "Ciudad14", "Ciudad15", "Ciudad16", "Ciudad17", "Ciudad18", "Ciudad19"];
