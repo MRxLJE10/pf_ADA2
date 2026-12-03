@@ -6,12 +6,16 @@ Ubica el concierto del cantante Benito-Bad en el Valle del Cauca, modelado como 
 
 ## Contenido del proyecto
 
-| Archivo | Descripción |
+| Archivo o carpeta | Descripción |
 |---|---|
-| `entrada.py` | Lee la entrada del problema, valida los datos y genera el bloque de datos para MiniZinc. |
+| `entrada.py` | Lee y valida la entrada, y genera el bloque de datos `.dzn` para MiniZinc. |
+| `generador.py` | Genera el archivo `.mzn` completo (datos y modelo) a partir de las ciudades leídas. |
+| `gui.py` | Interfaz gráfica: carga la entrada y genera el código MiniZinc para copiar o guardar. No muestra el resultado del problema. |
 | `modelo.mzn` | Modelo en MiniZinc: variables, restricciones y función objetivo. |
-| `ejemplo.dzn` | Caso de prueba con N = 10 y 4 ciudades (el ejemplo del enunciado). |
+| `ejemplo.dzn` | Caso de prueba con N = 10 y 4 ciudades. |
 | `modelo_formal.md` | Descripción matemática del problema, usada en el informe. |
+| `casos/` | Datos `.dzn` de los casos de prueba (caso1 a caso4). |
+| `entradas/` | Entradas en formato de texto (caso1 a caso4), para pegar en la GUI. |
 
 ## Formato de entrada
 
@@ -44,7 +48,8 @@ El nombre de la ciudad no puede tener saltos de línea. Si tiene espacios, deben
 
 ## Requisitos
 
-- Python 3.8 o superior, para `entrada.py`.
+- Python 3.8 o superior, para `entrada.py`, `generador.py` y `gui.py`.
+- Tkinter, para `gui.py`. Viene con Python en Windows y macOS. En Linux puede requerir el paquete `python3-tk`.
 - MiniZinc, para ejecutar `modelo.mzn`. Puede usarse el MiniZinc IDE o la línea de comandos.
 
 ## Cómo ejecutar
@@ -57,17 +62,34 @@ python entrada.py
 
 Imprime las ciudades leídas y el bloque de datos en formato `.dzn`. La función `leer_entrada` lanza un error si la entrada no cumple el formato, por ejemplo cuando faltan ciudades, hay coordenadas fuera del Valle o hay posiciones repetidas.
 
-### 2. Resolver con MiniZinc
+### 2. Generar el código con la interfaz gráfica
 
-Con el MiniZinc IDE: abre `modelo.mzn`, selecciona `ejemplo.dzn` como archivo de datos y presiona Run.
+```bash
+python gui.py
+```
+
+Pega la entrada en el paso 2 (o copia el contenido de un archivo de `entradas/`) y presiona **Solucionar problema**. Luego copia el código con **Copiar código** o guárdalo con **Guardar como .mzn**. La aplicación solo genera el código; la solución la obtiene MiniZinc.
+
+### 3. Resolver con MiniZinc
+
+Con el MiniZinc IDE: abre `modelo.mzn`, selecciona el archivo `.dzn` como archivo de datos y presiona Run (Ctrl+R).
 
 Con la línea de comandos:
 
 ```bash
 minizinc modelo.mzn ejemplo.dzn
+minizinc --statistics modelo.mzn casos/caso1.dzn
 ```
 
-### Resultado esperado para `ejemplo.dzn`
+La opción `--statistics` muestra el tiempo de resolución (`solveTime`).
+
+### Cómo leer la salida
+
+MiniZinc imprime cada solución que mejora la anterior, separada por `----------`. El último bloque es la solución óptima. La línea `==========` indica que el solver demostró que esa solución es óptima.
+
+### Resultado de `ejemplo.dzn`
+
+El valor óptimo es 64, y lo alcanzan tres posiciones: (2, 6), (1, 7) y (1, 8). MiniZinc devuelve una de ellas, así que puede aparecer cualquiera. Uno de los resultados posibles es el último bloque:
 
 ```
 Concierto en (2, 6)
@@ -79,6 +101,17 @@ San Pedro: 3
 ----------
 ==========
 ```
+
+## Casos de prueba
+
+| Caso | Descripción | N | M | Archivo `.dzn` |
+|---|---|---|---|---|
+| 1 | Ejemplo del enunciado | 12 | 5 | `casos/caso1.dzn` |
+| 2 | Empate: varias posiciones óptimas | 10 | 4 | `casos/caso2.dzn` (igual que `ejemplo.dzn`) |
+| 3 | Sin solución: todas las posiciones ocupadas | 1 | 4 | `casos/caso3.dzn` |
+| 4 | Caso grande | 50 | 20 | `casos/caso4.dzn` |
+
+Para el caso 3, el modelo debe responder `UNSATISFIABLE`. Para generar el archivo completo del caso 3 y pegarlo en el IDE, usa `casos/caso3_completo.mzn`.
 
 ## Modelo
 
@@ -96,6 +129,7 @@ El detalle matemático y la justificación de los supuestos están en `modelo_fo
 - Si hay varias ubicaciones óptimas, el modelo devuelve solo una.
 - El concierto se limita a posiciones enteras, siguiendo la forma en que se describen las ciudades.
 - El criterio de equidad es una decisión de modelado y puede cambiarse en `modelo.mzn`.
+- Si las ciudades ocupan todas las posiciones del Valle, el problema no tiene solución. La GUI avisa de este caso antes de generar el código.
 
 ## Autores
 

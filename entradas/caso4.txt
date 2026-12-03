@@ -1,0 +1,22 @@
+50
+20
+Ciudad0 10 40
+Ciudad1 45 36
+Ciudad2 5 3
+Ciudad3 20 24
+Ciudad4 9 23
+Ciudad5 39 40
+Ciudad6 36 5
+Ciudad7 37 47
+Ciudad8 30 24
+Ciudad9 16 43
+Ciudad10 7 27
+Ciudad11 39 9
+Ciudad12 2 14
+Ciudad13 31 15
+Ciudad14 34 38
+Ciudad15 48 40
+Ciudad16 0 8
+Ciudad17 35 39
+Ciudad18 21 19
+Ciudad19 18 19
