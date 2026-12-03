@@ -1,0 +1,403 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+
+\newcommand{\dmax}{d_{\max}}
+\newcommand{\dmin}{d_{\min}}
+
+\begin{document}
+
+\title{¿Dónde pongo mi concierto?\\
+Ubicación equitativa con distancia Manhattan usando MiniZinc}
+
+\author{
+\IEEEauthorblockN{Juan Sebastián Pérez}
+\IEEEauthorblockA{Código 2459371\\
+Universidad del Valle\\
+Cali, Colombia}
+\and
+\IEEEauthorblockN{Víctor Murillo}
+\IEEEauthorblockA{Código 2459569\\
+Universidad del Valle\\
+Cali, Colombia}
+\and
+\IEEEauthorblockN{Mariana Ríos}
+\IEEEauthorblockA{Código 2459759\\
+Universidad del Valle\\
+Cali, Colombia}
+}
+
+\maketitle
+
+\begin{abstract}
+Se presenta un modelo de optimización con restricciones para ubicar el concierto de Benito-Bad en el Valle del Cauca, representado como una cuadrícula entera de $N\times N$ km con distancia Manhattan. El concierto no puede coincidir con una ciudad y no debe favorecer a ninguna. Medimos cuánto se favorece a una ciudad con la diferencia entre la distancia a la ciudad más lejana y a la más cercana (disparidad), y la minimizamos de forma lexicográfica: primero la disparidad y luego la distancia máxima, combinadas en un único objetivo lineal con peso $2N$. Una aplicación en Python lee la entrada y genera el código MiniZinc listo para copiar, sin resolver el problema. Se diseñaron 46 casos de prueba de tamaños y naturalezas distintas (ciudades alineadas, agrupadas, simétricas, aisladas, sin solución y aleatorias hasta $N=5000$ y $M=500$). En los 46 casos el resultado de MiniZinc coincidió con el óptimo obtenido por enumeración exhaustiva. Además, en 44 de los 45 casos con solución, la ubicación equitativa también minimiza la distancia a la ciudad más lejana. Con Gecode el tiempo de resolución crece aproximadamente con el número de posiciones candidatas $(N+1)^2$ y es menor que el de Chuffed en todos los tamaños medidos.
+\end{abstract}
+
+\begin{IEEEkeywords}
+MiniZinc, programación por restricciones, localización de instalaciones, distancia Manhattan, equidad, optimización lexicográfica.
+\end{IEEEkeywords}
+
+% ======================================================================
+\section{Introducción}
+% ======================================================================
+Cada ciudad del Valle del Cauca quiere que el concierto de Benito-Bad quede lo más cerca posible. La gobernación mide la distancia con la métrica Manhattan (diferencia en $X$ más diferencia en $Y$), el departamento se simplifica como un cuadrado de $N\times N$ km y las ciudades están en intersecciones enteras. Hay dos condiciones: el concierto no puede quedar dentro de una ciudad y no puede \emph{favorecer} a una ciudad más que a otra.
+
+Este es un problema de localización de una instalación con un criterio de equidad~\cite{francis1992,erkut1993}. El enunciado deja abierto qué significa favorecer, y esa decisión cambia el resultado. Por eso el informe dedica una parte a justificar el criterio y otra a mostrar, con casos concretos, por qué el concierto queda en un punto y no en otro.
+
+El resto del documento está organizado así: la Sección~\ref{sec:modelo} presenta el modelo formal; la Sección~\ref{sec:impl}, la implementación; la Sección~\ref{sec:pruebas}, las pruebas; la Sección~\ref{sec:analisis}, su análisis; y la Sección~\ref{sec:conclusiones}, las conclusiones.
+
+% ======================================================================
+\section{Modelo del problema}\label{sec:modelo}
+% ======================================================================
+
+\subsection{Parámetros}
+\begin{itemize}
+  \item $N\in\mathbb{Z}^{+}$: lado del cuadrado que representa al Valle. Las coordenadas válidas son $\{0,1,\dots,N\}$.
+  \item $M\in\mathbb{Z}^{+}$: número de ciudades.
+  \item $(x_i,y_i)\in\{0,\dots,N\}^2$, $i=1,\dots,M$: posición de la ciudad $i$. Todas las posiciones son distintas.
+\end{itemize}
+
+\subsection{Variables de decisión}
+\begin{itemize}
+  \item $c_x, c_y\in\{0,1,\dots,N\}$: coordenadas enteras del concierto.
+\end{itemize}
+El concierto se restringe a intersecciones enteras, igual que las ciudades. Es un supuesto de modelado que discutimos en la Sección~\ref{sec:supuestos}.
+
+\subsection{Variables auxiliares}
+\begin{align}
+  d_i &= |c_x-x_i| + |c_y-y_i|, & i&=1,\dots,M, \label{eq:dist}\\
+  \dmax &= \max_{i} d_i, \qquad \dmin = \min_{i} d_i. \label{eq:maxmin}
+\end{align}
+$d_i$ es la distancia Manhattan del concierto a la ciudad $i$; $\dmax$ es la distancia a la ciudad más lejana y $\dmin$ a la más cercana.
+
+\subsection{Restricciones}
+\begin{equation}
+  d_i \ge 1 \qquad \forall i\in\{1,\dots,M\}. \label{eq:noenciudad}
+\end{equation}
+Como las coordenadas son enteras, $d_i=0$ solo ocurre si el concierto está exactamente sobre la ciudad $i$. La restricción~\eqref{eq:noenciudad} evita los ``duelos a muerte entre alcaldes''.
+
+\subsection{Qué significa favorecer a una ciudad}\label{sec:favorecer}
+Decimos que una ubicación \emph{favorece} a una ciudad cuando esa ciudad tiene que viajar mucho menos que otra. La medida que usamos es la \emph{disparidad}:
+\begin{equation}
+  D = \dmax - \dmin. \label{eq:disp}
+\end{equation}
+$D$ es la diferencia entre el viaje más largo y el más corto. Si $D=0$, todas las ciudades viajan exactamente lo mismo; cuanto mayor es $D$, más favorecida queda la ciudad más cercana frente a la más lejana. En la literatura de localización esta medida se conoce como el \emph{rango} de las distancias y es uno de los indicadores clásicos de desigualdad~\cite{erkut1993}.
+
+Elegimos el rango, y no otras medidas, por tres razones:
+\begin{enumerate}
+  \item Es fácil de explicar: compara al ciudadano que menos viaja con el que más viaja.
+  \item Es lineal en $\dmax$ y $\dmin$, que MiniZinc calcula directamente con \texttt{max} y \texttt{min}.
+  \item Las alternativas más comunes fallan en casos sencillos, como muestra la Sección~\ref{sec:criterios}. Minimizar la suma de distancias pone el concierto pegado a una ciudad. Minimizar solo la distancia máxima ignora a la ciudad más cercana.
+\end{enumerate}
+
+Minimizar solo $D$ tampoco basta. Con distancia Manhattan existen regiones enteras donde todas las ciudades están a la misma distancia, y algunas quedan muy lejos de todos. Por ejemplo, con dos ciudades en $(2,2)$ y $(8,8)$ y $N=10$, la esquina $(10,0)$ tiene $D=0$, pero obliga a ambas ciudades a viajar 10 km, cuando el punto $(2,8)$ también tiene $D=0$ y solo exige 6 km. Por eso se agrega un segundo criterio: entre las ubicaciones con la menor disparidad, preferir la que deja más cerca a la ciudad más lejana.
+
+\subsection{Función objetivo}
+El criterio es lexicográfico: primero minimizar $D$ y después minimizar $\dmax$. Se escribe como un único objetivo lineal:
+\begin{equation}
+  \min\; f = 2N\,(\dmax-\dmin) + \dmax. \label{eq:obj}
+\end{equation}
+
+\textbf{Justificación del peso $2N$.} Por~\eqref{eq:noenciudad} y porque la máxima distancia Manhattan dentro del cuadrado es $2N$, se cumple $1\le \dmax\le 2N$. Sean dos ubicaciones con disparidades $D_1<D_2$, es decir, $D_2\ge D_1+1$. Entonces
+\begin{equation*}
+  f_1 \le 2N D_1 + 2N \;<\; 2N(D_1+1) + 1 \le f_2 .
+\end{equation*}
+Una unidad menos de disparidad siempre vale más que cualquier cambio posible en $\dmax$, así que minimizar $f$ equivale exactamente a minimizar primero $D$ y luego $\dmax$. Con un peso menor (por ejemplo, 1) el solver podría aceptar más disparidad a cambio de acercar a la ciudad más lejana, y el orden de prioridades dejaría de cumplirse.
+
+\subsection{Supuestos}\label{sec:supuestos}
+\begin{itemize}
+  \item \textbf{Concierto en posición entera.} Las ciudades están en intersecciones y el Valle se describe como una cuadrícula, así que el concierto también se ubica en una intersección. Con coordenadas reales el óptimo podría cambiar; lo señalamos como limitación.
+  \item \textbf{Concierto dentro del Valle:} $0\le c_x,c_y\le N$.
+  \item \textbf{Ciudades válidas:} nombres distintos, posiciones distintas y dentro del cuadrado. El lector de la entrada rechaza los datos que no cumplen esto.
+  \item \textbf{Sin preferencia entre empates:} si varias ubicaciones tienen el mismo $f$, todas son igual de válidas y MiniZinc devuelve una de ellas.
+\end{itemize}
+
+\subsection{Propiedades del modelo}
+\begin{itemize}
+  \item \textbf{Existencia de solución.} El problema es infactible si y solo si todas las $(N+1)^2$ intersecciones tienen una ciudad, es decir, $M=(N+1)^2$. En cualquier otro caso existe al menos una posición libre y, como el espacio es finito, existe un óptimo.
+  \item \textbf{Tamaño del espacio de búsqueda.} Hay $(N+1)^2$ posiciones candidatas. Evaluar una posición cuesta $O(M)$, así que la enumeración exhaustiva cuesta $O(N^2M)$. Este procedimiento lo usamos solo para verificar los resultados, nunca dentro de la aplicación.
+  \item \textbf{Una sola ciudad.} Si $M=1$, siempre $D=0$ y el objetivo pide $\dmax=1$: el concierto queda en una de las (hasta) cuatro intersecciones vecinas de la ciudad.
+\end{itemize}
+
+% ======================================================================
+\section{Implementación}\label{sec:impl}
+% ======================================================================
+La solución está escrita en Python 3 con la biblioteca estándar Tkinter para la interfaz gráfica. Siguiendo el enunciado, la aplicación \emph{no resuelve} el problema: solo genera el código MiniZinc~\cite{nethercote2007,minizinc} que el usuario copia y ejecuta. La Fig.~\ref{fig:flujo} resume el flujo.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=4mm,
+  caja/.style={draw, rounded corners=2pt, align=center, font=\footnotesize,
+               minimum width=24mm, minimum height=8mm, fill=gray!8},
+  flecha/.style={-{Stealth[length=2mm]}, thick}]
+  \node[caja] (in) {Texto de entrada\\($N$, $M$, ciudades)};
+  \node[caja, right=6mm of in] (lec) {Lector y\\validación};
+  \node[caja, below=of lec] (gen) {Generador de\\código \texttt{.mzn}};
+  \node[caja, left=6mm of gen] (gui) {Campo de salida\\(copiar / guardar)};
+  \node[caja, below=of gui, fill=white, dashed] (mzn) {MiniZinc\\(fuera de la aplicación)};
+  \draw[flecha] (in) -- (lec);
+  \draw[flecha] (lec) -- (gen);
+  \draw[flecha] (gen) -- (gui);
+  \draw[flecha] (gui) -- node[right, font=\scriptsize]{el usuario pega} (mzn);
+\end{tikzpicture}
+\caption{Flujo de la aplicación. La solución solo la calcula MiniZinc.}
+\label{fig:flujo}
+\end{figure}
+
+\subsection{Lectura y validación de la entrada}
+El lector recibe el texto del área de entrada con el formato del enunciado: una línea con $N$, una con $M$ y $M$ líneas con \emph{nombre X Y}. Las dos últimas palabras de cada línea se toman como coordenadas y todo lo anterior como nombre, así que se aceptan nombres con espacios (por ejemplo, ``La Unión''). Se ignoran las líneas vacías. La entrada se rechaza, con un mensaje que indica la causa, cuando:
+\begin{itemize}
+  \item $N$ o $M$ no son enteros positivos;
+  \item el número de líneas de ciudades no coincide con $M$;
+  \item una coordenada no es entera o está fuera de $[0,N]$;
+  \item hay nombres repetidos o dos ciudades en la misma posición.
+\end{itemize}
+Además, la interfaz detecta el caso sin solución ($M\ge(N+1)^2$) y avisa al usuario en lugar de generar un modelo infactible.
+
+\subsection{Generación del código MiniZinc}
+El generador produce un archivo \texttt{.mzn} completo y autocontenido. Primero escribe los datos ($N$, $M$, los arreglos de coordenadas y de nombres, escapando comillas en los nombres) y después el cuerpo del modelo, que es el mismo para cualquier entrada:
+\begin{itemize}
+  \item las variables $c_x, c_y$ con dominio $0..N$;
+  \item el arreglo de distancias $d_i$ con dominio $0..2N$, definido por~\eqref{eq:dist};
+  \item la restricción~\eqref{eq:noenciudad};
+  \item $\dmax$ y $\dmin$ con las funciones globales \texttt{max} y \texttt{min};
+  \item la instrucción de minimizar~\eqref{eq:obj};
+  \item una salida que imprime la ubicación, $\dmax$, $\dmin$ y la distancia de cada ciudad, para que el resultado se pueda revisar.
+\end{itemize}
+Acotar los dominios ($0..N$ y $0..2N$) ayuda al solver a podar el espacio de búsqueda desde el inicio.
+
+\subsection{Interfaz gráfica}
+La ventana tiene tres pasos: (1) un recuadro que muestra el formato de la entrada; (2) un área de texto editable, precargada con el ejemplo del enunciado, y el botón \emph{Solucionar problema}; y (3) un campo de texto de solo lectura con el código MiniZinc generado y los botones \emph{Copiar código} y \emph{Guardar como .mzn}. Una barra de estado muestra los errores de la entrada. La interfaz no dibuja un plano cartesiano ni muestra la ubicación del concierto, como pide el enunciado.
+
+\subsection{Herramientas de prueba}
+Para las pruebas se escribieron tres programas cortos, separados de la aplicación:
+\begin{itemize}
+  \item un \textbf{generador de casos}, que crea las entradas de la Tabla~\ref{tab:casos} en el formato de la interfaz y en formato de datos de MiniZinc, validándolas con el mismo lector de la aplicación; los casos aleatorios usan semillas fijas para que sean reproducibles;
+  \item un \textbf{ejecutor de pruebas}, que para cada entrada genera el \texttt{.mzn} con el mismo generador de la interfaz, lo ejecuta en MiniZinc por línea de comandos y guarda la ubicación, el valor objetivo y los tiempos;
+  \item un \textbf{verificador exhaustivo}, que evalúa las $(N+1)^2$ posiciones de cada caso para confirmar el óptimo, contar los empates y comparar criterios de equidad alternativos.
+\end{itemize}
+
+% ======================================================================
+\section{Pruebas}\label{sec:pruebas}
+% ======================================================================
+
+\subsection{Entorno}
+MiniZinc 2.9.4 con los solucionadores Gecode 6.3.0 (el predeterminado del IDE)~\cite{gecode} y Chuffed 0.13.2~\cite{chu2011}; Python 3.13; procesador Intel Xeon a 2.1 GHz con 2 núcleos, en Linux. Cada caso tuvo un límite de 300~s. Se reporta el tiempo del solver (\texttt{solveTime} de MiniZinc), sin incluir la traducción a FlatZinc, que tomó entre 0.1 y 0.2~s en todos los casos.
+
+\subsection{Diseño de los casos}
+Se diseñaron 46 casos en ocho grupos (Tabla~\ref{tab:casos}). Los grupos A a E tienen datos escogidos a mano para provocar situaciones particulares; los grupos F, G y H son aleatorios y miden cómo crece el tiempo. Como el tiempo depende también de la forma de los datos, cada tamaño de F y G tiene tres réplicas con datos distintos (r1, r2, r3) y se reporta la mediana.
+
+\begin{table}[t]
+\centering
+\caption{Grupos de casos de prueba}
+\label{tab:casos}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{36mm}cc@{}}
+\toprule
+Grupo & Qué se prueba & $N$ & $M$ \\
+\midrule
+A1--A2 & Ejemplos del enunciado & 10--12 & 4--5 \\
+B1--B3 & Pocas ciudades: una, dos en diagonal, cuatro esquinas & 10--20 & 1--4 \\
+C1--C3 & Alineadas: fila, columna (cantidad par), diagonal & 20 & 4--5 \\
+D1--D2 & Muy cercanas: bloque $3\times3$ en el centro, grupo en una esquina & 30 & 4--9 \\
+E1--E5 & Casos raros: centro ocupado, un solo hueco libre, sin solución, ciudad aislada, dos grupos opuestos & 1--40 & 4--12 \\
+F & Crece $M$ con $N=200$ fijo (3 réplicas) & 200 & 5--320 \\
+G & Crece $N$ con $M=30$ fijo (3 réplicas) & 20--2000 & 30 \\
+H1 & Caso límite aleatorio & 5000 & 500 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resultados de los casos particulares}
+La Tabla~\ref{tab:resultados} muestra la ubicación que devolvió Gecode, las distancias extremas, la disparidad, cuántas posiciones empatan en el óptimo (según la enumeración exhaustiva) y el tiempo del solver.
+
+\begin{table}[t]
+\centering
+\caption{Resultados de los grupos A a E (Gecode)}
+\label{tab:resultados}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrcrrrrr@{}}
+\toprule
+Caso & $N$ & $M$ & Concierto & $\dmax$ & $\dmin$ & $D$ & Empates & $t$ (ms) \\
+\midrule
+A1 & 12 & 5 & (5, 1)   & 7  & 5  & 2 & 1 & 0.6 \\
+A2 & 10 & 4 & (2, 6)   & 4  & 1  & 3 & 3 & 0.2 \\
+\midrule
+B1 & 10 & 1 & (5, 4)   & 1  & 1  & 0 & 4 & 0.2 \\
+B2 & 10 & 2 & (2, 8)   & 6  & 6  & 0 & 7 & 0.2 \\
+B3 & 20 & 4 & (10, 10) & 20 & 20 & 0 & 1 & 0.4 \\
+\midrule
+C1 & 20 & 5 & (9, 10)  & 9  & 1  & 8 & 4 & 0.7 \\
+C2 & 20 & 4 & (0, 10)  & 8  & 2  & 6 & 1 & 0.4 \\
+C3 & 20 & 5 & (14, 2)  & 12 & 12 & 0 & 2 & 0.2 \\
+\midrule
+D1 & 30 & 9 & (13, 15) & 4  & 1  & 3 & 4 & 1.2 \\
+D2 & 30 & 4 & (2, 0)   & 3  & 1  & 2 & 4 & 0.7 \\
+\midrule
+E1 & 10 & 5 & (5, 4)   & 6  & 1  & 5 & 4 & 0.2 \\
+E2 & 2  & 8 & (0, 2)   & 4  & 1  & 3 & 1 & 0.1 \\
+E3 & 1  & 4 & \multicolumn{5}{c}{\textsc{unsatisfiable}} & 0.1 \\
+E4 & 40 & 11 & (39, 3) & 38 & 33 & 5 & 2 & 0.6 \\
+E5 & 40 & 12 & (36, 3) & 36 & 31 & 5 & 3 & 0.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resultados de escalabilidad}
+La Tabla~\ref{tab:escala} y la Fig.~\ref{fig:escala} muestran la mediana del tiempo del solver en las series F y G con los dos solucionadores. En el caso límite H1 ($N=5000$, $M=500$, más de 25 millones de posiciones), Gecode encontró y demostró el óptimo en 96.2~s, después de mejorar la solución 3639 veces; Chuffed no entregó ninguna solución dentro de los 300~s.
+
+\begin{table}[t]
+\centering
+\caption{Tiempo mediano del solver (3 réplicas por tamaño)}
+\label{tab:escala}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Serie & Tamaño & Posiciones $(N{+}1)^2$ & Gecode & Chuffed \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{G\\$M=30$}}
+ & $N=20$   & 441       & 1.2 ms  & 18 ms  \\
+ & $N=100$  & 10\,201   & 14 ms   & 132 ms \\
+ & $N=500$  & 251\,001  & 0.26 s  & 3.23 s \\
+ & $N=1000$ & 1\,002\,001 & 0.59 s & 5.00 s \\
+ & $N=2000$ & 4\,004\,001 & 5.13 s & 15.6 s \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{F\\$N=200$}}
+ & $M=5$   & 40\,401 & 18 ms  & 70 ms  \\
+ & $M=20$  & 40\,401 & 37 ms  & 212 ms \\
+ & $M=80$  & 40\,401 & 0.25 s$^{*}$ & 1.48 s \\
+ & $M=160$ & 40\,401 & 0.20 s & 3.44 s \\
+ & $M=320$ & 40\,401 & 0.58 s & 9.65 s \\
+\bottomrule
+\multicolumn{5}{@{}l}{\scriptsize $^{*}$Una de las tres réplicas tomó 8.67 s; las otras dos, 0.08 y 0.25 s.}
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{escalabilidad.pdf}
+\caption{Tiempo del solver contra el tamaño de la entrada (ejes logarítmicos). Cada punto claro es una réplica; la línea une las medianas. Izquierda: crece $N$ con $M=30$. Derecha: crece $M$ con $N=200$.}
+\label{fig:escala}
+\end{figure*}
+
+\subsection{Verificación}
+El verificador exhaustivo confirmó que el valor objetivo de MiniZinc es el mínimo real en los 45 casos con solución, y que E3 no tiene ninguna posición libre. En los 45 casos que ambos resolvieron, Gecode y Chuffed devolvieron el mismo valor objetivo. Sus ubicaciones solo fueron distintas en 20 casos, y en todos ellos había varias posiciones empatadas en el óptimo.
+
+% ======================================================================
+\section{Análisis de las pruebas}\label{sec:analisis}
+% ======================================================================
+
+\subsection{Por qué el concierto queda donde queda}
+Los casos particulares explican el comportamiento del modelo según la naturaleza de la entrada.
+
+\textbf{Pocas ciudades y simetría (B1--B3, E1).} Con una sola ciudad (B1) la disparidad siempre es 0, así que lo único que importa es acercarse: el concierto queda en una de las cuatro intersecciones vecinas, y por eso hay 4 empates. Con cuatro ciudades en las esquinas (B3) el centro $(10,10)$ es el único punto con $D=0$ y es la solución única. En E1 las ciudades forman una cruz simétrica, pero el centro está ocupado por una ciudad: el concierto se desplaza a una intersección vecina del centro, y la simetría produce 4 empates. La ciudad del centro queda a 1 km ($\dmin=1$). No hay forma de evitarlo: cualquier punto cercano al centro queda muy cerca de esa ciudad, y alejarse aumenta la distancia a alguna de las otras.
+
+\textbf{Dos ciudades (B2).} Con distancia Manhattan, los puntos equidistantes de $(2,2)$ y $(8,8)$ no forman una línea delgada, como en la distancia euclidiana, sino un segmento antidiagonal más dos regiones enteras en las esquinas $(x\ge 8, y\le 2)$ y $(x\le 2, y\ge 8)$. Hay 23 posiciones con $D=0$. El segundo criterio escoge las 7 que están sobre el segmento antidiagonal entre $(2,8)$ y $(8,2)$, donde ambas ciudades viajan 6 km, que es el mínimo posible. Si solo se minimizara la disparidad, el concierto podría quedar en una esquina con 10 km para cada ciudad.
+
+\textbf{Ciudades alineadas (C1--C3).} En C1 las ciudades están en la fila $y=10$ con $x=2,6,10,14,18$. El punto medio $(10,10)$ es una ciudad, así que el concierto se mueve a una de sus cuatro vecinas; la ciudad del medio queda a 1 km y la disparidad es 8, que es inevitable. En C2 el número de ciudades es par, el punto medio $(0,10)$ está libre y la disparidad baja a 6. El caso C3 es el más llamativo: las ciudades están en la diagonal $(2,2),\dots,(14,14)$ y el concierto queda en $(14,2)$, \emph{lejos de la diagonal}, con las cinco ciudades exactamente a 12 km ($D=0$). Esto se debe a una propiedad de la distancia Manhattan: para un punto $(a,b)$ con $b\le t\le a$, la distancia a $(t,t)$ es $(a-t)+(t-b)=a-b$, que no depende de $t$. Por eso todas las ciudades de la diagonal con coordenada entre 2 y 14 quedan a $14-2=12$ km de $(14,2)$. La intuición euclidiana diría que el punto justo es el centro $(8,8)$, pero ahí hay una ciudad, y en su vecino $(8,7)$ la disparidad es 12.
+
+\textbf{Ciudades muy cercanas (D1, D2).} Cuando las ciudades forman un grupo compacto, el concierto queda pegado al grupo (a 1 km de la más cercana). En D1 las nueve posiciones del bloque están ocupadas, y alejarse del grupo no logra una disparidad menor que 3, pero sí aumenta $\dmax$. En D2, si solo se minimizara la disparidad, habría 957 posiciones empatadas y la peor estaría a 60 km del grupo, en la esquina opuesta del Valle. Este caso es la mejor justificación del segundo criterio.
+
+\textbf{Ciudad aislada y dos grupos (E4, E5).} En E4 hay diez ciudades cerca de $(5,5)$ y una en $(40,40)$. La respuesta intuitiva sería el punto medio, cerca de $(22,22)$. Ahí $\dmax=39$ y $\dmin=28$ ($D=11$). El modelo elige $(39,3)$, con $\dmax=38$ y $\dmin=33$ ($D=5$), que es mejor en los \emph{dos} criterios. Es el mismo efecto de C3: el conjunto de puntos que equilibran la distancia al grupo y a la ciudad aislada es una franja antidiagonal, y sus extremos quedan cerca de las esquinas libres. En E5 ocurre lo mismo con dos grupos opuestos: $(20,20)$ tiene $D=9$, mientras que $(36,3)$ tiene $D=5$ con la misma $\dmax=36$. Esto responde a la pregunta ``¿por qué el concierto quedó en una esquina?'': con distancia Manhattan, alejarse en diagonal de forma perpendicular a la línea que une a las ciudades no cambia el equilibrio entre ellas.
+
+\textbf{Casos extremos (E2, E3).} En E2 solo queda una intersección libre y la solución es forzada. En E3 no queda ninguna: MiniZinc responde \texttt{UNSATISFIABLE} y la interfaz avisa antes de generar el código.
+
+\textbf{Empates.} El número de empates depende de la simetría de la entrada: es 1 en casos sin simetría y llega a 100 en la réplica r3 de $N=2000$. Cuando hay empates, Gecode y Chuffed pueden devolver puntos distintos (por ejemplo, $(14,2)$ y $(2,14)$ en C3), y los dos son correctos.
+
+\subsection{Comparación con otros criterios de equidad}\label{sec:criterios}
+El verificador también calculó la mejor posición según tres criterios alternativos. La Tabla~\ref{tab:criterios} resume casos representativos.
+
+\begin{table}[t]
+\centering
+\caption{Distancias $[\dmin, \dmax]$ según el criterio usado}
+\label{tab:criterios}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Caso & Nuestro modelo & Solo $\min \dmax$ & $\min \sum d_i$ & Solo $\min D$ (peor) \\
+\midrule
+A1 & [5, 7]   & [5, 7]   & [1, 11] & $\dmax=8$  \\
+B2 & [6, 6]   & [6, 6]   & [1, 11] & $\dmax=10$ \\
+B3 & [20, 20] & [20, 20] & [1, 39] & $\dmax=20$ \\
+C3 & [12, 12] & [12, 12] & [1, 13] & $\dmax=20$ \\
+D2 & [1, 3]   & [1, 3]   & [1, 3]  & $\dmax=60$ \\
+E4 & [33, 38] & [32, 38] & [1, 67] & $\dmax=43$ \\
+E5 & [31, 36] & [29, 36] & [1, 61] & $\dmax=36$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Minimizar la suma de distancias} pone el concierto a 1 km de alguna ciudad en los 14 casos con solución de los grupos A a E. Es el criterio más ``eficiente'' en kilómetros totales, pero el que más favorece a una ciudad: en B3 una esquina viajaría 1 km y la opuesta 39 km.
+  \item \textbf{Minimizar solo la distancia máxima} ($1$-centro) da resultados parecidos, pero no se preocupa por la ciudad más cercana. En E4 y E5 deja más disparidad que nuestro modelo.
+  \item \textbf{Minimizar solo la disparidad} produce muchos empates y algunos son absurdos, como el punto a 60 km del grupo en D2.
+\end{itemize}
+Un resultado importante es que en 44 de los 45 casos con solución nuestra ubicación alcanza la \emph{misma} $\dmax$ que el criterio de solo minimizar la distancia máxima. En el caso restante (réplica r2 de $N=2000$) la ciudad más lejana queda a 1594 km en lugar de 1593, a cambio de reducir la disparidad de 1301 a 1300. En la práctica, exigir equidad casi no le cuesta nada a la ciudad más lejana.
+
+\subsection{Variación según el tamaño de la entrada}
+\textbf{Efecto de $N$.} Con $M=30$ fijo, al pasar de $N=100$ a $N=2000$ el número de posiciones se multiplica por 392 y la mediana del tiempo de Gecode por 364. Es decir, el tiempo crece aproximadamente en proporción a $(N+1)^2$, el tamaño del espacio de búsqueda. Esto es coherente con la forma en que el solver busca: cada vez que encuentra una solución mejor, exige que la siguiente sea estrictamente mejor (ramificación y acotamiento), y con $N$ grande hay muchas mejoras sucesivas. Para $N=2000$, Gecode mejoró la solución entre 1599 y 2727 veces antes de demostrar el óptimo.
+
+\textbf{Efecto de $M$.} Con $N=200$ fijo, multiplicar $M$ por 64 (de 5 a 320) multiplicó el tiempo de Gecode por cerca de 33 y el de Chuffed por cerca de 138. Cada ciudad agrega una distancia con dos valores absolutos y entra en el máximo y el mínimo, así que el trabajo de propagación por nodo crece linealmente con $M$. Para Gecode la curva no es monótona ($M=160$ fue más rápido que $M=80$) porque el tiempo depende mucho de los datos: en $M=80$ una réplica tomó 8.67~s y las otras menos de 0.3~s. Por eso usamos réplicas y medianas en lugar de una sola ejecución.
+
+\textbf{Efecto de $M$ sobre la equidad alcanzable.} Al crecer $M$ con $N=200$, la mediana de $\dmax$ sube de 114 a 190 (cerca de $N$, la distancia del centro a una esquina) y la de $\dmin$ baja de 75 a 15. Con muchas ciudades repartidas por todo el Valle, siempre habrá una muy cerca y otra muy lejos, y la disparidad mínima posible crece. El modelo sigue dando el reparto más justo posible, pero en estos casos ese reparto es necesariamente desigual. Cuando $M$ es grande el concierto tiende al centro del Valle, y entre los puntos cercanos al centro elige el que está más lejos de cualquier ciudad.
+
+\textbf{Comparación de solucionadores.} La mediana de Gecode fue menor que la de Chuffed en todos los tamaños (entre 3 y 18 veces menor), y Gecode fue el único que resolvió el caso límite. Una explicación posible es que el modelo tiene solo dos variables de decisión con dominios grandes, donde la búsqueda con propagación de cotas de Gecode es suficiente y el aprendizaje de Chuffed agrega costo sin ahorrar mucha búsqueda. En cualquier caso, la elección del solver influye tanto como el tamaño de la entrada.
+
+\subsection{Limitaciones}
+El rango $\dmax-\dmin$ solo mira a las dos ciudades extremas: dos ubicaciones con el mismo rango pueden repartir de forma distinta las distancias de las ciudades intermedias. El modelo tampoco pondera por población, y una ciudad grande pesa lo mismo que un corregimiento. Por último, restringir el concierto a posiciones enteras puede descartar un punto no entero más equitativo, como el centro exacto entre dos ciudades a distancia impar.
+
+% ======================================================================
+\section{Conclusiones}\label{sec:conclusiones}
+% ======================================================================
+\begin{enumerate}
+  \item \textbf{La definición de equidad decide la respuesta.} Con la misma entrada, minimizar la suma de distancias, la distancia máxima o la disparidad lleva a ubicaciones muy distintas. Modelar es tomar decisiones explícitas y justificarlas, no solo traducir el enunciado.
+  \item \textbf{Un solo criterio no basta.} La disparidad sola admite soluciones absurdas, como el punto a 60 km del grupo en D2. El objetivo lexicográfico con peso $2N$, que demostramos correcto a partir de las cotas de $\dmax$, resuelve el problema sin necesidad de dos ejecuciones.
+  \item \textbf{La equidad casi no cuesta.} En 44 de 45 casos la ubicación más equitativa también deja a la ciudad más lejana tan cerca como cualquier otra ubicación posible. No hubo que sacrificar cercanía para ganar justicia.
+  \item \textbf{La geometría Manhattan contradice la intuición.} Los puntos equidistantes forman segmentos diagonales y regiones enteras, no líneas delgadas, lo que explica soluciones lejos del centro o cerca de las esquinas (C3, E4, E5) y muchos empates. Las preguntas de ``por qué aquí y no allá'' se responden con esta propiedad.
+  \item \textbf{El costo computacional depende del tamaño y de los datos.} El tiempo crece aproximadamente con $(N+1)^2$ y de forma casi lineal con $M$, pero datos distintos del mismo tamaño pueden diferir en dos órdenes de magnitud. Medir con réplicas y verificar con un método independiente fue necesario para sacar conclusiones confiables.
+  \item \textbf{Separar el modelo de la herramienta facilita verificar y cambiar.} Como la aplicación solo genera código MiniZinc, cambiar el criterio de equidad o el solver no requiere tocar la interfaz, y el mismo generador sirvió para correr todas las pruebas automáticamente.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+
+\bibitem{nethercote2007}
+N.~Nethercote, P.~J. Stuckey, R.~Becket, S.~Brand, G.~J. Duck y G.~Tack, ``MiniZinc: Towards a standard CP modelling language,'' en \emph{Principles and Practice of Constraint Programming (CP 2007)}, LNCS, vol. 4741. Berlín: Springer, 2007, pp. 529--543.
+
+\bibitem{minizinc}
+MiniZinc, \emph{The MiniZinc Handbook}, versión 2.9. [En línea]. Disponible: \url{https://docs.minizinc.dev}
+
+\bibitem{gecode}
+Gecode Team, \emph{Gecode: Generic Constraint Development Environment}. [En línea]. Disponible: \url{https://www.gecode.org}
+
+\bibitem{chu2011}
+G.~Chu, ``Improving combinatorial optimization,'' tesis doctoral, Universidad de Melbourne, Australia, 2011.
+
+\bibitem{francis1992}
+R.~L. Francis, L.~F. McGinnis y J.~A. White, \emph{Facility Layout and Location: An Analytical Approach}, 2.ª ed. Englewood Cliffs, NJ: Prentice Hall, 1992.
+
+\bibitem{erkut1993}
+E.~Erkut, ``Inequality measures for location problems,'' \emph{Location Science}, vol. 1, n.º 3, pp. 199--217, 1993.
+
+\end{thebibliography}
+
+\end{document}
