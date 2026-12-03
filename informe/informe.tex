@@ -29,23 +29,23 @@ Ubicación equitativa con distancia Manhattan usando MiniZinc}
 \IEEEauthorblockN{Juan Sebastián Pérez}
 \IEEEauthorblockA{Código 2459371\\
 Universidad del Valle\\
-Cali, Colombia}
+Tulua, Colombia}
 \and
 \IEEEauthorblockN{Víctor Murillo}
 \IEEEauthorblockA{Código 2459569\\
 Universidad del Valle\\
-Cali, Colombia}
+Tulua, Colombia}
 \and
 \IEEEauthorblockN{Mariana Ríos}
 \IEEEauthorblockA{Código 2459759\\
 Universidad del Valle\\
-Cali, Colombia}
+Tulua, Colombia}
 }
 
 \maketitle
 
 \begin{abstract}
-Se presenta un modelo de optimización con restricciones para ubicar el concierto de Benito-Bad en el Valle del Cauca, representado como una cuadrícula entera de $N\times N$ km con distancia Manhattan. El concierto no puede coincidir con una ciudad y no debe favorecer a ninguna. Medimos cuánto se favorece a una ciudad con la diferencia entre la distancia a la ciudad más lejana y a la más cercana (disparidad), y la minimizamos de forma lexicográfica: primero la disparidad y luego la distancia máxima, combinadas en un único objetivo lineal con peso $2N$. Una aplicación en Python lee la entrada y genera el código MiniZinc listo para copiar, sin resolver el problema. Se diseñaron 46 casos de prueba de tamaños y naturalezas distintas (ciudades alineadas, agrupadas, simétricas, aisladas, sin solución y aleatorias hasta $N=5000$ y $M=500$). En los 46 casos el resultado de MiniZinc coincidió con el óptimo obtenido por enumeración exhaustiva. Además, en 44 de los 45 casos con solución, la ubicación equitativa también minimiza la distancia a la ciudad más lejana. Con Gecode el tiempo de resolución crece aproximadamente con el número de posiciones candidatas $(N+1)^2$ y es menor que el de Chuffed en todos los tamaños medidos.
+Se presenta un modelo de optimización con restricciones para ubicar el concierto de Benito-Bad en el Valle del Cauca, representado como una cuadrícula entera de $N\times N$ km con distancia Manhattan. El concierto no puede coincidir con una ciudad y no debe favorecer a ninguna. Medimos cuánto se favorece a una ciudad con la diferencia entre la distancia a la ciudad más lejana y a la más cercana (disparidad), y la minimizamos de forma lexicográfica: primero la disparidad y luego la distancia máxima, combinadas en un único objetivo lineal con peso $2N$. Una aplicación en Python lee la entrada y genera el código MiniZinc listo para copiar, sin resolver el problema. Se diseñaron 46 casos de prueba de tamaños y naturalezas distintas (ciudades alineadas, agrupadas, simétricas, aisladas, sin solución y aleatorias hasta $N=5000$ y $M=500$). En los 45 casos con solución, el resultado de MiniZinc coincidió con el óptimo obtenido por enumeración exhaustiva, y en el caso restante confirmó que no existe ubicación válida. Además, en 44 de los 45 casos con solución, la ubicación equitativa también minimiza la distancia a la ciudad más lejana. Con Gecode el tiempo de resolución crece con el número de posiciones candidatas $(N+1)^2$, aunque no de forma uniforme, y es menor que el de Chuffed en todos los tamaños medidos.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -198,7 +198,7 @@ Para las pruebas se escribieron tres programas cortos, separados de la aplicaci�
 % ======================================================================
 
 \subsection{Entorno}
-MiniZinc 2.9.4 con los solucionadores Gecode 6.3.0 (el predeterminado del IDE)~\cite{gecode} y Chuffed 0.13.2~\cite{chu2011}; Python 3.13; procesador Intel Xeon a 2.1 GHz con 2 núcleos, en Linux. Cada caso tuvo un límite de 300~s. Se reporta el tiempo del solver (\texttt{solveTime} de MiniZinc), sin incluir la traducción a FlatZinc, que tomó entre 0.1 y 0.2~s en todos los casos.
+MiniZinc 2.9.4 con los solucionadores Gecode 6.3.0 (el predeterminado del IDE)~\cite{gecode} y Chuffed 0.13.2~\cite{chu2011}; Python 3.13; Linux con procesador Intel Xeon a 2.1 GHz y 2 núcleos. Cada caso tuvo un límite de 300~s para el solver. Se reporta el tiempo del solver (\texttt{solveTime} de MiniZinc), sin incluir la traducción a FlatZinc, que tomó entre 0.1 y 0.2~s en todos los casos. El tiempo total de cada caso incluye además el arranque del proceso; por eso en el caso límite H1 Chuffed tardó 301.2~s en total, aunque el solver se detuvo al cumplirse el límite de 300~s.
 
 \subsection{Diseño de los casos}
 Se diseñaron 46 casos en ocho grupos (Tabla~\ref{tab:casos}). Los grupos A a E tienen datos escogidos a mano para provocar situaciones particulares; los grupos F, G y H son aleatorios y miden cómo crece el tiempo. Como el tiempo depende también de la forma de los datos, cada tamaño de F y G tiene tres réplicas con datos distintos (r1, r2, r3) y se reporta la mediana.
@@ -279,7 +279,7 @@ Serie & Tamaño & Posiciones $(N{+}1)^2$ & Gecode & Chuffed \\
  & $N=100$  & 10\,201   & 14 ms   & 132 ms \\
  & $N=500$  & 251\,001  & 0.26 s  & 3.23 s \\
  & $N=1000$ & 1\,002\,001 & 0.59 s & 5.00 s \\
- & $N=2000$ & 4\,004\,001 & 5.13 s & 15.6 s \\
+ & $N=2000$ & 4\,004\,001 & 5.13 s & 15.6 s$^{**}$ \\
 \midrule
 \multirow{5}{*}{\shortstack[l]{F\\$N=200$}}
  & $M=5$   & 40\,401 & 18 ms  & 70 ms  \\
@@ -288,7 +288,8 @@ Serie & Tamaño & Posiciones $(N{+}1)^2$ & Gecode & Chuffed \\
  & $M=160$ & 40\,401 & 0.20 s & 3.44 s \\
  & $M=320$ & 40\,401 & 0.58 s & 9.65 s \\
 \bottomrule
-\multicolumn{5}{@{}l}{\scriptsize $^{*}$Una de las tres réplicas tomó 8.67 s; las otras dos, 0.08 y 0.25 s.}
+\multicolumn{5}{@{}l}{\scriptsize $^{*}$Una de las tres réplicas tomó 8.67 s; las otras dos, 0.08 y 0.25 s.} \\
+\multicolumn{5}{@{}l}{\scriptsize $^{**}$Una de las tres réplicas tomó 38.3 s; las otras dos, 15.6 s y 4.58 s.}
 \end{tabular}
 \end{table}
 
@@ -300,12 +301,13 @@ Serie & Tamaño & Posiciones $(N{+}1)^2$ & Gecode & Chuffed \\
 \end{figure*}
 
 \subsection{Verificación}
-El verificador exhaustivo confirmó que el valor objetivo de MiniZinc es el mínimo real en los 45 casos con solución, y que E3 no tiene ninguna posición libre. En los 45 casos que ambos resolvieron, Gecode y Chuffed devolvieron el mismo valor objetivo. Sus ubicaciones solo fueron distintas en 20 casos, y en todos ellos había varias posiciones empatadas en el óptimo.
+El verificador exhaustivo confirmó que el valor objetivo de MiniZinc es el mínimo real en los 45 casos con solución, y que E3 no tiene ninguna posición libre. Gecode demostró el óptimo en los 45 casos con solución. En los 45 casos que ambos resolvieron, Gecode y Chuffed devolvieron el mismo valor objetivo. Sus ubicaciones solo fueron distintas en 20 casos, y en todos ellos había varias posiciones empatadas en el óptimo.
+
+El verificador usa las mismas fórmulas que el modelo. Por eso demuestra que el solver encuentra el óptimo de este modelo, no que el modelo sea el criterio correcto. La elección del criterio se justifica en la Sección~\ref{sec:favorecer} y en el análisis de criterios de la Sección~\ref{sec:criterios}.
 
 % ======================================================================
 \section{Análisis de las pruebas}\label{sec:analisis}
 % ======================================================================
-
 \subsection{Por qué el concierto queda donde queda}
 Los casos particulares explican el comportamiento del modelo según la naturaleza de la entrada.
 
@@ -315,16 +317,16 @@ Los casos particulares explican el comportamiento del modelo según la naturalez
 
 \textbf{Ciudades alineadas (C1--C3).} En C1 las ciudades están en la fila $y=10$ con $x=2,6,10,14,18$. El punto medio $(10,10)$ es una ciudad, así que el concierto se mueve a una de sus cuatro vecinas; la ciudad del medio queda a 1 km y la disparidad es 8, que es inevitable. En C2 el número de ciudades es par, el punto medio $(0,10)$ está libre y la disparidad baja a 6. El caso C3 es el más llamativo: las ciudades están en la diagonal $(2,2),\dots,(14,14)$ y el concierto queda en $(14,2)$, \emph{lejos de la diagonal}, con las cinco ciudades exactamente a 12 km ($D=0$). Esto se debe a una propiedad de la distancia Manhattan: para un punto $(a,b)$ con $b\le t\le a$, la distancia a $(t,t)$ es $(a-t)+(t-b)=a-b$, que no depende de $t$. Por eso todas las ciudades de la diagonal con coordenada entre 2 y 14 quedan a $14-2=12$ km de $(14,2)$. La intuición euclidiana diría que el punto justo es el centro $(8,8)$, pero ahí hay una ciudad, y en su vecino $(8,7)$ la disparidad es 12.
 
-\textbf{Ciudades muy cercanas (D1, D2).} Cuando las ciudades forman un grupo compacto, el concierto queda pegado al grupo (a 1 km de la más cercana). En D1 las nueve posiciones del bloque están ocupadas, y alejarse del grupo no logra una disparidad menor que 3, pero sí aumenta $\dmax$. En D2, si solo se minimizara la disparidad, habría 957 posiciones empatadas y la peor estaría a 60 km del grupo, en la esquina opuesta del Valle. Este caso es la mejor justificación del segundo criterio.
+\textbf{Ciudades muy cercanas (D1, D2).} Cuando las ciudades forman un grupo compacto, el concierto queda pegado al grupo (a 1 km de la más cercana). En D1 las nueve posiciones del bloque están ocupadas, y alejarse del grupo no logra una disparidad menor que 3, pero sí aumenta $\dmax$. En D2, si solo se minimizara la disparidad, habría 957 posiciones empatadas, y el peor de ellas tiene una distancia máxima de 60 km; está en la esquina del Valle opuesta al grupo. Este caso es la mejor justificación del segundo criterio.
 
 \textbf{Ciudad aislada y dos grupos (E4, E5).} En E4 hay diez ciudades cerca de $(5,5)$ y una en $(40,40)$. La respuesta intuitiva sería el punto medio, cerca de $(22,22)$. Ahí $\dmax=39$ y $\dmin=28$ ($D=11$). El modelo elige $(39,3)$, con $\dmax=38$ y $\dmin=33$ ($D=5$), que es mejor en los \emph{dos} criterios. Es el mismo efecto de C3: el conjunto de puntos que equilibran la distancia al grupo y a la ciudad aislada es una franja antidiagonal, y sus extremos quedan cerca de las esquinas libres. En E5 ocurre lo mismo con dos grupos opuestos: $(20,20)$ tiene $D=9$, mientras que $(36,3)$ tiene $D=5$ con la misma $\dmax=36$. Esto responde a la pregunta ``¿por qué el concierto quedó en una esquina?'': con distancia Manhattan, alejarse en diagonal de forma perpendicular a la línea que une a las ciudades no cambia el equilibrio entre ellas.
 
 \textbf{Casos extremos (E2, E3).} En E2 solo queda una intersección libre y la solución es forzada. En E3 no queda ninguna: MiniZinc responde \texttt{UNSATISFIABLE} y la interfaz avisa antes de generar el código.
 
-\textbf{Empates.} El número de empates depende de la simetría de la entrada: es 1 en casos sin simetría y llega a 100 en la réplica r3 de $N=2000$. Cuando hay empates, Gecode y Chuffed pueden devolver puntos distintos (por ejemplo, $(14,2)$ y $(2,14)$ en C3), y los dos son correctos.
+\textbf{Empates.} El número de empates depende de la simetría de la entrada: es 1 en casos sin simetría y llega a 100 en la réplica r3 de $N=2000$. Cuando hay empates, Gecode y Chuffed pueden devolver puntos distintos (por ejemplo, $(14,2)$ y $(2,14)$ en C3, o $(36,3)$ y $(36,4)$ en E5), y los dos son correctos.
 
 \subsection{Comparación con otros criterios de equidad}\label{sec:criterios}
-El verificador también calculó la mejor posición según tres criterios alternativos. La Tabla~\ref{tab:criterios} resume casos representativos.
+El verificador también calculó la mejor posición según tres criterios alternativos. La Tabla~\ref{tab:criterios} resume casos representativos. Cuando un criterio tiene empates, la tabla reporta una sola posición: la primera en orden lexicográfico de coordenadas $(x,y)$. Por eso los valores de $[\dmin,\dmax]$ describen esa posición concreta y no todo el conjunto de empates.
 
 \begin{table}[t]
 \centering
@@ -355,7 +357,7 @@ E5 & [31, 36] & [29, 36] & [1, 61] & $\dmax=36$ \\
 Un resultado importante es que en 44 de los 45 casos con solución nuestra ubicación alcanza la \emph{misma} $\dmax$ que el criterio de solo minimizar la distancia máxima. En el caso restante (réplica r2 de $N=2000$) la ciudad más lejana queda a 1594 km en lugar de 1593, a cambio de reducir la disparidad de 1301 a 1300. En la práctica, exigir equidad casi no le cuesta nada a la ciudad más lejana.
 
 \subsection{Variación según el tamaño de la entrada}
-\textbf{Efecto de $N$.} Con $M=30$ fijo, al pasar de $N=100$ a $N=2000$ el número de posiciones se multiplica por 392 y la mediana del tiempo de Gecode por 364. Es decir, el tiempo crece aproximadamente en proporción a $(N+1)^2$, el tamaño del espacio de búsqueda. Esto es coherente con la forma en que el solver busca: cada vez que encuentra una solución mejor, exige que la siguiente sea estrictamente mejor (ramificación y acotamiento), y con $N$ grande hay muchas mejoras sucesivas. Para $N=2000$, Gecode mejoró la solución entre 1599 y 2727 veces antes de demostrar el óptimo.
+\textbf{Efecto de $N$.} Con $M=30$ fijo, al pasar de $N=100$ a $N=2000$ el número de posiciones se multiplica por 392 y la mediana del tiempo de Gecode por 364. El tiempo crece casi en la misma proporción que el número de posiciones, pero no de forma uniforme: entre $N=500$ y $N=1000$ el tiempo se multiplica por 2.3 mientras las posiciones se multiplican por 4, y entre $N=1000$ y $N=2000$ se multiplica por 8.7 con las mismas posiciones multiplicadas por 4. Esto es coherente con la forma en que el solver busca: cada vez que encuentra una solución mejor, exige que la siguiente sea estrictamente mejor (ramificación y acotamiento), y con $N$ grande hay muchas mejoras sucesivas. Para $N=2000$, Gecode mejoró la solución entre 1599 y 2727 veces antes de demostrar el óptimo.
 
 \textbf{Efecto de $M$.} Con $N=200$ fijo, multiplicar $M$ por 64 (de 5 a 320) multiplicó el tiempo de Gecode por cerca de 33 y el de Chuffed por cerca de 138. Cada ciudad agrega una distancia con dos valores absolutos y entra en el máximo y el mínimo, así que el trabajo de propagación por nodo crece linealmente con $M$. Para Gecode la curva no es monótona ($M=160$ fue más rápido que $M=80$) porque el tiempo depende mucho de los datos: en $M=80$ una réplica tomó 8.67~s y las otras menos de 0.3~s. Por eso usamos réplicas y medianas en lugar de una sola ejecución.
 
@@ -372,9 +374,9 @@ El rango $\dmax-\dmin$ solo mira a las dos ciudades extremas: dos ubicaciones co
 \begin{enumerate}
   \item \textbf{La definición de equidad decide la respuesta.} Con la misma entrada, minimizar la suma de distancias, la distancia máxima o la disparidad lleva a ubicaciones muy distintas. Modelar es tomar decisiones explícitas y justificarlas, no solo traducir el enunciado.
   \item \textbf{Un solo criterio no basta.} La disparidad sola admite soluciones absurdas, como el punto a 60 km del grupo en D2. El objetivo lexicográfico con peso $2N$, que demostramos correcto a partir de las cotas de $\dmax$, resuelve el problema sin necesidad de dos ejecuciones.
-  \item \textbf{La equidad casi no cuesta.} En 44 de 45 casos la ubicación más equitativa también deja a la ciudad más lejana tan cerca como cualquier otra ubicación posible. No hubo que sacrificar cercanía para ganar justicia.
+  \item \textbf{La equidad casi no cuesta.} En 44 de 45 casos con solución, la ubicación más equitativa también alcanza la mínima distancia máxima posible. En el caso restante, la ciudad más lejana queda 1 km más lejos (1594 frente a 1593 km) a cambio de reducir la disparidad en 1 km. Exigir equidad casi no tiene costo en cercanía.
   \item \textbf{La geometría Manhattan contradice la intuición.} Los puntos equidistantes forman segmentos diagonales y regiones enteras, no líneas delgadas, lo que explica soluciones lejos del centro o cerca de las esquinas (C3, E4, E5) y muchos empates. Las preguntas de ``por qué aquí y no allá'' se responden con esta propiedad.
-  \item \textbf{El costo computacional depende del tamaño y de los datos.} El tiempo crece aproximadamente con $(N+1)^2$ y de forma casi lineal con $M$, pero datos distintos del mismo tamaño pueden diferir en dos órdenes de magnitud. Medir con réplicas y verificar con un método independiente fue necesario para sacar conclusiones confiables.
+  \item \textbf{El costo computacional depende del tamaño y de los datos.} El tiempo crece con el número de posiciones $(N+1)^2$, aunque no de forma uniforme, y de forma casi lineal con $M$. Datos distintos del mismo tamaño pueden diferir en dos órdenes de magnitud. Medir con réplicas y verificar con un método independiente fue necesario para sacar conclusiones confiables.
   \item \textbf{Separar el modelo de la herramienta facilita verificar y cambiar.} Como la aplicación solo genera código MiniZinc, cambiar el criterio de equidad o el solver no requiere tocar la interfaz, y el mismo generador sirvió para correr todas las pruebas automáticamente.
 \end{enumerate}
 

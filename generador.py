@@ -1,5 +1,3 @@
-
-
 def _cadena_mzn(texto):
     """Escapa un texto para usarlo entre comillas dobles en MiniZinc."""
     return '"' + texto.replace("\\", "\\\\").replace('"', '\\"') + '"'

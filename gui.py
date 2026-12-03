@@ -1,8 +1,4 @@
 """Interfaz gráfica: carga la entrada y genera el código MiniZinc.
-
-La aplicación NO resuelve el problema ni muestra la ubicación del concierto.
-Solo genera el código .mzn, que el usuario copia y pega en MiniZinc.
-No dibuja plano cartesiano (el enunciado no lo recomienda).
 """
 
 import tkinter as tk
